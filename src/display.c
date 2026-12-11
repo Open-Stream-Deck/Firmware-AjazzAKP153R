@@ -66,6 +66,7 @@ static uint32_t dma_started;
 #endif
 static bool dma_inflight, stream_open, applied_bpp16, color_valid;
 static bool vsync_enabled, vsync_missing;
+static uint8_t panel_serial_output; //-- CLK и DATA используют общий порт, чтение которого может запаздывать после записи
 static bool spi_wide = true, dma_wide;
 static uint32_t spi_busy;
 
@@ -309,6 +310,7 @@ static void gpio_spi_init(void)
 
 static void gpio_panel_init(void)
 {
+    panel_serial_output = R8(PANEL_SERIAL + 9);
     R32(UINT32_C(0x40023074)) &= ~UINT32_C(0x60);
     R8(PANEL_SERIAL + 8) |= 0xc0;
     R8(PANEL_SERIAL + 0x0a) |= 3;
@@ -320,22 +322,29 @@ static void gpio_panel_init(void)
     service_delay(50);
 }
 
+static void panel_write_output(void)
+{
+    R8(PANEL_SERIAL + 9) = panel_serial_output;
+}
+
 static void panel_clock(bool high)
 {
     if (high) {
-        R8(PANEL_SERIAL + 9) |= 1;
+        panel_serial_output |= 1;
     } else {
-        R8(PANEL_SERIAL + 9) &= (uint8_t)~1u;
+        panel_serial_output &= (uint8_t)~1u;
     }
+    panel_write_output();
 }
 
 static void panel_data(bool high)
 {
     if (high) {
-        R8(PANEL_SERIAL + 9) |= 2;
+        panel_serial_output |= 2;
     } else {
-        R8(PANEL_SERIAL + 9) &= (uint8_t)~2u;
+        panel_serial_output &= (uint8_t)~2u;
     }
+    panel_write_output();
 }
 
 static void panel_bit_delay(void)
